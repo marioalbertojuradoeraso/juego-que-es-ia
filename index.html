@@ -1,0 +1,470 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>¿Cómo reconoce una IA una banana?</title>
+<style>
+  :root { font: 22px/1.35 system-ui, sans-serif; color: #142c2a; background: #f1f5eb; color-scheme: light; }
+  * { box-sizing: border-box; }
+  body { margin: 0; }
+  [hidden] { display: none !important; }
+  .app { max-width: 1550px; min-height: 100svh; margin: auto; padding: clamp(16px, 2.5vw, 40px); display: grid; align-content: start; gap: 18px; }
+  header, footer, .tools, .actions, form { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  header, footer { justify-content: space-between; }
+  h1, h2, p { margin: 0; }
+  h1 { font-size: clamp(1.55rem, 3vw, 2.5rem); letter-spacing: -.045em; line-height: 1.08; }
+  h2 { font-size: 1.25rem; line-height: 1.16; }
+  .phases { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .phase { background: #dce8d8; border-radius: 12px; text-align: center; font-weight: 750; padding: 9px; }
+  .phase[aria-current] { color: white; background: #144c40; }
+  .board { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+  .panel { min-width: 0; background: white; border: 1px solid #cbd9c9; border-radius: 22px; padding: clamp(14px, 2vw, 26px); display: grid; gap: 12px; }
+  .sidebar { display: grid; gap: 12px; min-width: 0; }
+  .card { height: clamp(235px, 39vh, 480px); perspective: 1100px; }
+  .flip { height: 100%; position: relative; transform-style: preserve-3d; }
+  .flip.turn { animation: turn .8s ease-in-out both; }
+  @keyframes turn { from { transform: rotateY(180deg); } to { transform: rotateY(0); } }
+  .face { position: absolute; inset: 0; border-radius: 16px; backface-visibility: hidden; display: grid; place-items: center; overflow: hidden; }
+  .front { background: white; border: 1px solid #d8e3d4; }
+  .back { transform: rotateY(180deg); background: #ffdb64; color: #283621; font-size: 6rem; font-weight: 850; }
+  .front img { width: 100%; height: 100%; min-height: 0; object-fit: contain; }
+  .front p { padding: 16px; text-align: center; }
+  button, input { font: inherit; }
+  button { cursor: pointer; border: 1px solid #a8bcaa; border-radius: 12px; min-height: 48px; padding: 7px 14px; background: #fff; color: #163e36; font-weight: 750; }
+  button.primary { color: white; background: #144c40; border-color: #144c40; }
+  button.accent { color: #292c19; background: #ffdb64; border-color: #a47c20; }
+  button:disabled { opacity: .55; cursor: default; }
+  :focus-visible { outline: 3px solid #155dc2; outline-offset: 3px; }
+  label { font-weight: 700; }
+  form label { width: 100%; }
+  input[type=text] { flex: 1 1 180px; min-width: 0; width: 100%; padding: 8px 12px; border: 1px solid #728f80; border-radius: 12px; }
+  .chips { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip { display: flex; gap: 8px; align-items: center; border-radius: 12px; background: #e4f1e3; padding: 4px 8px 4px 12px; max-width: 100%; }
+  .exclusions .chip { background: #fff0cb; }
+  .chip span, .rules span { overflow-wrap: anywhere; min-width: 0; }
+  .chip button { padding: 0; min-width: 42px; min-height: 42px; border: 0; background: transparent; }
+  .result { background: #e4f1e3; border-radius: 14px; padding: 12px 16px; }
+  .result strong { display: block; font-size: 1.4rem; }
+  .rules { display: grid; gap: 8px; }
+  .rules label { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 4px 12px; align-items: center; border-top: 1px solid #d8e3d4; padding-top: 8px; }
+  .rules input { width: 27px; height: 27px; accent-color: #144c40; }
+  .status { color: #32574e; }
+  .summary { background: #ffedac; padding: clamp(22px, 5vw, 64px); min-height: 300px; align-content: center; }
+  .summary h2 { font-size: clamp(1.55rem, 4vw, 3rem); }
+  footer .status { flex: 1 1 250px; }
+  @media (max-width: 810px) { .board { grid-template-columns: 1fr; } }
+  @media (max-width: 450px) { .phase { padding: 7px 2px; } }
+  @media (prefers-reduced-motion: reduce) { .flip.turn { animation-duration: .01s; } }
+</style>
+</head>
+<body>
+<main class="app">
+  <header>
+    <h1>¿Cómo reconoce una IA una banana?</h1>
+    <div class="tools">
+      <button id="sound" type="button" aria-pressed="false">Silenciar</button>
+      <button id="fullscreen" type="button" aria-keyshortcuts="F">Pantalla completa</button>
+    </div>
+  </header>
+  <nav class="phases" aria-label="Fases del juego">
+    <span class="phase">1. Aprender</span><span class="phase">2. Probar</span><span class="phase">3. IA simulada</span>
+  </nav>
+  <div class="board">
+    <section id="play" class="panel" aria-labelledby="card-title">
+      <h2 id="card-title"></h2>
+      <div class="card">
+        <div id="flip" class="flip">
+          <div class="face back" aria-hidden="true">?</div>
+          <div class="face front"><img id="picture" alt=""><p id="image-error" role="alert" hidden></p></div>
+        </div>
+      </div>
+      <form id="rule-form">
+        <label id="prompt" for="rule-input"></label>
+        <input id="rule-input" type="text" maxlength="100" autocomplete="off" required>
+        <button class="primary">Agregar regla</button>
+      </form>
+      <div id="result" class="result" aria-live="polite" hidden>
+        <strong id="prediction"></strong>
+        <p id="score"></p>
+        <p id="feedback"></p>
+      </div>
+    </section>
+    <section id="summary" class="panel summary" hidden>
+      <h2 id="summary-title"></h2>
+      <p id="summary-text"></p>
+    </section>
+    <aside class="sidebar" aria-label="Reglas del grupo">
+      <section class="panel">
+        <h2>Reglas de la banana</h2>
+        <p id="positive-empty">Aquí aparecerán las reglas del grupo.</p>
+        <ul id="positive" class="chips"></ul>
+      </section>
+      <section id="negative-panel" class="panel exclusions" hidden>
+        <h2>Reglas para decir: NO es banana</h2>
+        <p id="negative-empty">Aquí aparecerán las reglas del grupo.</p>
+        <ul id="negative" class="chips"></ul>
+      </section>
+      <section id="matches" class="panel" hidden>
+        <h2>¿Por qué decidió así?</h2>
+        <p id="explanation" aria-live="polite"></p>
+        <div id="switches" class="rules"></div>
+      </section>
+      <button id="difficult" class="accent" type="button" hidden>Probar una carta difícil</button>
+    </aside>
+  </div>
+  <footer>
+    <div class="actions">
+      <button id="previous" type="button" aria-keyshortcuts="ArrowLeft">Anterior</button>
+      <button id="next" class="primary" type="button" aria-keyshortcuts="ArrowRight">Siguiente</button>
+    </div>
+    <p id="status" class="status" role="status"></p>
+    <div class="actions">
+      <button id="download" type="button">Descargar reglas</button>
+      <button id="reset" type="button" aria-keyshortcuts="R">Reiniciar</button>
+    </div>
+  </footer>
+</main>
+<script>
+  // Edita las etiquetas para adaptar la simulación a tu clase.
+  const CARTAS = [
+    { archivo: 'banana1.jpeg', nombre: 'Banana convencional', esBanana: true,
+      etiquetas: ['alargada', 'amarilla', 'curva', 'cáscara', 'lisa', 'sin granos', 'fruta'] },
+    { archivo: 'banana2.jpeg', nombre: 'Banana semiabierta', esBanana: true,
+      etiquetas: ['alargada', 'amarilla', 'curva', 'cáscara', 'pelada', 'abierta', 'pulpa', 'sin granos', 'fruta'] },
+    { archivo: 'banana3.jpeg', nombre: 'Banana verde', esBanana: true,
+      etiquetas: ['alargada', 'verde', 'curva', 'cáscara', 'lisa', 'sin granos', 'fruta'] },
+    { archivo: 'banana4.jpeg', nombre: 'Banana en rodajas', esBanana: true,
+      etiquetas: ['amarilla', 'rodajas', 'círculos', 'cortada', 'pulpa', 'cáscara', 'alargada', 'curva', 'sin granos', 'fruta'] },
+    { archivo: 'banana5.jpeg', nombre: 'Banana madura con manchas', esBanana: true,
+      etiquetas: ['alargada', 'amarilla', 'curva', 'cáscara', 'madura', 'manchas', 'marrón', 'sin granos', 'fruta'] },
+    { archivo: 'platano_hartón.jpeg', nombre: 'Plátano hartón', esBanana: false,
+      etiquetas: ['alargado', 'verde', 'curvo', 'cáscara', 'grande', 'grueso', 'cáscara gruesa', 'aristas', 'sin granos', 'fruta'] },
+    { archivo: 'mazorca.jpeg', nombre: 'Mazorca de maíz', esBanana: false,
+      etiquetas: ['alargada', 'amarilla', 'recta', 'granos', 'maíz', 'mazorca', 'rugosa'] }
+  ];
+
+  const $ = id => document.getElementById(id);
+  const storageKey = 'juego-banana-reglas-v1';
+  const intro = CARTAS.length;
+  const end = intro + CARTAS.length + 1;
+  let rules = { positive: [], negative: [] };
+  let step = 0;
+  let order = [];
+  let difficult = null;
+  let lastDifficult = null;
+  let overrides = new Map();
+  let muted = false;
+  let audio;
+  let soundTimer;
+  let revealTimer;
+  let revealed = false;
+
+  // Guarda las reglas cuando el navegador permite almacenamiento local.
+  try {
+    const saved = JSON.parse(localStorage.getItem(storageKey));
+    for (const group of Object.keys(rules)) {
+      if (Array.isArray(saved?.[group])) rules[group] = saved[group].filter(rule => typeof rule === 'string');
+    }
+  } catch {}
+
+  function save(message) {
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(rules));
+      $('status').textContent = message;
+    } catch {
+      $('status').textContent = message + ' El navegador no pudo guardar las reglas para la próxima sesión.';
+    }
+  }
+
+  function normalize(value) {
+    return value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+  }
+
+  function tone(kind) {
+    if (muted) return;
+    try {
+      audio ||= new (window.AudioContext || window.webkitAudioContext)();
+      if (audio.state === 'suspended') audio.resume().catch(() => {});
+      const notes = { turn: [360], add: [880], right: [523, 659, 784], wrong: [196, 165] }[kind];
+      const duration = kind === 'turn' ? .045 : .15;
+      notes.forEach((frequency, index) => {
+        const oscillator = audio.createOscillator();
+        const volume = audio.createGain();
+        const start = audio.currentTime + index * .11;
+        oscillator.frequency.value = frequency;
+        volume.gain.setValueAtTime(.0001, start);
+        volume.gain.exponentialRampToValueAtTime(kind === 'wrong' ? .035 : .075, start + .012);
+        volume.gain.exponentialRampToValueAtTime(.0001, start + duration);
+        oscillator.connect(volume).connect(audio.destination);
+        oscillator.start(start);
+        oscillator.stop(start + duration);
+      });
+    } catch {}
+  }
+
+  function renderRules() {
+    for (const group of Object.keys(rules)) {
+      $(group + '-empty').hidden = rules[group].length > 0;
+      $(group).replaceChildren(...rules[group].map((rule, index) => {
+        const chip = document.createElement('li');
+        const label = document.createElement('span');
+        const remove = document.createElement('button');
+        chip.className = 'chip';
+        label.textContent = rule;
+        remove.type = 'button';
+        remove.textContent = '×';
+        remove.setAttribute('aria-label', 'Borrar regla: ' + rule);
+        remove.onclick = () => {
+          rules[group].splice(index, 1);
+          overrides.delete(group + ':' + rule);
+          save('Regla borrada.');
+          renderRules();
+          if (simulation() && revealed) renderDecision();
+          const nextRemove = $(group).children[Math.min(index, rules[group].length - 1)]?.lastElementChild;
+          (nextRemove || (!$('rule-form').hidden ? $('rule-input') : $('next').disabled ? $('previous') : $('next'))).focus();
+        };
+        chip.append(label, remove);
+        return chip;
+      }));
+    }
+  }
+
+  // Compara palabras parciales y admite expresiones como «tiene granos».
+  function matchesRule(rule, card) {
+    const text = normalize(rule);
+    const negative = /^(no (tiene|es|hay|esta|parece) |sin )/.test(text);
+    const phrase = text.replace(/^(no (tiene|es|hay|esta|parece)|sin|tiene|es|esta|hay|parece)\s+/, '')
+      .replace(/^(una?|los?|las?)\s+/, '');
+    const tags = card.etiquetas.map(normalize);
+    if (!phrase) return false;
+    const found = tags.filter(tag => !tag.startsWith('sin ')).some(tag =>
+      tag === phrase || (Math.min(tag.length, phrase.length) >= 4 &&
+        (tag.includes(phrase) || (!phrase.includes(' ') && phrase.includes(tag)) ||
+          tag.replace(/[oa]s?$/, '') === phrase.replace(/[oa]s?$/, ''))));
+    return negative ? !found : found;
+  }
+
+  function simulation() {
+    return difficult !== null || (step > intro && step < end);
+  }
+
+  function currentCard() {
+    return difficult ?? (simulation() ? order[step - intro - 1] : CARTAS[step]);
+  }
+
+  // Una regla de descarte tiene prioridad. El puntaje usa solo reglas de banana.
+  function evaluate(card) {
+    const entries = Object.entries(rules).flatMap(([group, groupRules]) =>
+      groupRules.map(rule => {
+        const key = group + ':' + rule;
+        return { group, rule, key, matched: overrides.get(key) ?? matchesRule(rule, card) };
+      }));
+    const positive = entries.filter(entry => entry.group === 'positive' && entry.matched);
+    const negative = entries.filter(entry => entry.group === 'negative' && entry.matched);
+    const total = rules.positive.length;
+    const percent = total ? Math.round(100 * positive.length / total) : 0;
+    return { entries, positive, negative, percent, total,
+      banana: positive.length > 0 && positive.length * 2 >= total && negative.length === 0 };
+  }
+
+  function renderDecision(refreshSwitches = true) {
+    const card = currentCard();
+    const result = evaluate(card);
+    $('prediction').textContent = result.banana ? 'Es banana' : 'No es banana';
+    $('score').textContent = `${result.percent}% de reglas de banana (${result.positive.length} de ${result.total})`;
+    $('feedback').textContent = (result.banana === card.esBanana ? 'Acertó. ' : 'Se equivocó. ') + card.nombre + '.';
+    const joined = entries => entries.map(entry => '«' + entry.rule + '»').join(', ');
+    const reason = result.total ? 'Necesita que se cumpla al menos la mitad de las reglas de banana.' : 'El grupo aún no agregó reglas de banana.';
+    $('explanation').textContent = [
+      result.positive.length ? 'Coincidieron ' + joined(result.positive) + '.' : 'Ninguna regla de banana coincide.',
+      result.negative.length ? 'Se descartó por ' + joined(result.negative) + '.' : reason
+    ].join(' ');
+    if (refreshSwitches) $('switches').replaceChildren(...result.entries.map(entry => {
+      const label = document.createElement('label');
+      const text = document.createElement('span');
+      const state = document.createElement('span');
+      const control = document.createElement('input');
+      text.textContent = entry.rule + (entry.group === 'negative' ? ' (descarte)' : '');
+      control.type = 'checkbox';
+      control.setAttribute('role', 'switch');
+      control.setAttribute('aria-label', 'Esta regla se cumple: ' + text.textContent);
+      control.checked = entry.matched;
+      const updateState = () => { state.textContent = control.checked ? 'Se cumple' : 'No se cumple'; };
+      updateState();
+      control.onchange = () => {
+        overrides.set(entry.key, control.checked);
+        updateState();
+        tone(renderDecision(false));
+      };
+      label.append(text, control, state);
+      return label;
+    }));
+    return result.banana === card.esBanana ? 'right' : 'wrong';
+  }
+
+  function shuffle() {
+    order = [...CARTAS];
+    for (let i = order.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [order[i], order[j]] = [order[j], order[i]];
+    }
+  }
+
+  function render(playSound = true) {
+    clearTimeout(soundTimer);
+    clearTimeout(revealTimer);
+    revealed = false;
+    overrides = new Map();
+    const sim = simulation();
+    const summary = !sim && (step === intro || step === end);
+    const phase = step < 5 ? 0 : step < intro ? 1 : 2;
+    document.querySelectorAll('.phase').forEach((item, index) => {
+      if (phase === index) item.setAttribute('aria-current', 'step');
+      else item.removeAttribute('aria-current');
+    });
+    $('play').hidden = summary;
+    $('summary').hidden = !summary;
+    $('rule-form').hidden = sim || summary;
+    $('negative-panel').hidden = phase === 0;
+    $('result').hidden = true;
+    $('matches').hidden = true;
+    $('difficult').hidden = phase !== 2;
+    $('previous').disabled = step === 0;
+    $('next').disabled = step === end && !difficult;
+    $('next').textContent = difficult ? 'Volver' : step === end - 1 ? 'Ver conclusión' : 'Siguiente';
+    $('rule-input').value = '';
+    renderRules();
+
+    if (summary) {
+      $('summary-title').textContent = step === intro ? 'Nuestra IA aprendió' : '¿Qué aprendimos?';
+      $('summary-text').textContent = step === intro
+        ? 'Ahora mezclamos todas las cartas. Pulsa Siguiente para ver cómo decide la IA con las reglas del grupo.'
+        : 'La IA aprende de muchos ejemplos, encuentra reglas y las usa para decidir ante algo nuevo.';
+      return;
+    }
+
+    const card = currentCard();
+    $('card-title').textContent = sim
+      ? difficult ? 'Carta difícil' : `Carta ${step - intro} de ${CARTAS.length}`
+      : `${card.nombre} · ${phase === 0 ? step + 1 + ' de 5' : step - 4 + ' de 2'}`;
+    $('prompt').textContent = phase === 0 ? '¿Qué tienen en común las bananas?' : '¿Qué regla no se cumple o qué ves distinto?';
+    $('rule-input').placeholder = phase === 0 ? 'Ej. alargada' : 'Ej. tiene granos';
+    $('picture').alt = sim ? 'Dibujo de la carta de prueba' : card.nombre;
+    $('picture').hidden = false;
+    $('image-error').hidden = true;
+    $('picture').src = 'Dibujos/' + encodeURIComponent(card.archivo);
+    $('flip').classList.remove('turn');
+    void $('flip').offsetWidth;
+    $('flip').classList.add('turn');
+    if (playSound) tone('turn');
+    if (sim) {
+      revealTimer = setTimeout(() => {
+        revealed = true;
+        const outcome = renderDecision();
+        $('result').hidden = false;
+        $('matches').hidden = false;
+        if (playSound) soundTimer = setTimeout(() => tone(outcome), 45);
+      }, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 800);
+    }
+  }
+
+  function navigate(delta) {
+    if (difficult) {
+      difficult = null;
+    } else {
+      const target = Math.max(0, Math.min(end, step + delta));
+      if (target === step) return;
+      step = target;
+      if (step > intro && !order.length) shuffle();
+    }
+    $('status').textContent = '';
+    render();
+  }
+
+  $('picture').onerror = () => {
+    $('picture').hidden = true;
+    $('image-error').textContent = 'No se pudo cargar el dibujo. Revisa Dibujos/' + currentCard()?.archivo;
+    $('image-error').hidden = false;
+  };
+  $('rule-form').onsubmit = event => {
+    event.preventDefault();
+    const input = $('rule-input');
+    const rule = input.value.trim().replace(/\s+/g, ' ');
+    const group = step < 5 ? 'positive' : 'negative';
+    if (!normalize(rule)) {
+      $('status').textContent = 'Escribe una regla antes de agregarla.';
+    } else if (rules[group].some(existing => normalize(existing) === normalize(rule))) {
+      $('status').textContent = 'Esa regla ya está en el panel.';
+      input.select();
+    } else {
+      rules[group].push(rule);
+      renderRules();
+      save('Regla agregada.');
+      tone('add');
+      input.value = '';
+    }
+    input.focus();
+  };
+  $('previous').onclick = () => navigate(-1);
+  $('next').onclick = () => navigate(1);
+  $('difficult').onclick = () => {
+    const previous = difficult ?? (simulation() ? currentCard() : lastDifficult);
+    difficult = previous === CARTAS[2] ? CARTAS[4] : CARTAS[2];
+    lastDifficult = difficult;
+    $('status').textContent = '';
+    render();
+  };
+  $('sound').onclick = () => {
+    muted = !muted;
+    $('sound').textContent = muted ? 'Activar sonido' : 'Silenciar';
+    $('sound').setAttribute('aria-pressed', String(muted));
+    if (!muted) tone('turn');
+  };
+  $('fullscreen').onclick = async () => {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else await document.documentElement.requestFullscreen();
+    } catch {
+      $('status').textContent = 'El navegador no pudo activar la pantalla completa.';
+    }
+  };
+  document.addEventListener('fullscreenchange', () => {
+    $('fullscreen').textContent = document.fullscreenElement ? 'Salir de pantalla completa' : 'Pantalla completa';
+  });
+  $('download').onclick = () => {
+    const contents = ['Reglas de la banana', ...rules.positive.map(rule => '• ' + rule), '',
+      'Reglas para decir: NO es banana', ...rules.negative.map(rule => '• ' + rule)].join('\r\n');
+    const url = URL.createObjectURL(new Blob(['\uFEFF', contents], { type: 'text/plain;charset=utf-8' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'reglas-de-la-banana.txt';
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+  $('reset').onclick = () => {
+    if (!window.confirm('¿Reiniciar el juego y borrar todas las reglas del grupo?')) return;
+    rules = { positive: [], negative: [] };
+    step = 0;
+    order = [];
+    difficult = null;
+    lastDifficult = null;
+    render();
+    save('Juego reiniciado.');
+  };
+  document.addEventListener('keydown', event => {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.isComposing || event.repeat ||
+        event.target.matches('input[type=text], textarea, [contenteditable=true]')) return;
+    const action = { arrowleft: $('previous'), arrowright: $('next'), f: $('fullscreen'), r: $('reset') }[event.key.toLowerCase()];
+    if (action && !action.disabled) {
+      event.preventDefault();
+      action.click();
+    }
+  });
+  render(false);
+</script>
+</body>
+</html>
