@@ -1,0 +1,582 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Completa la frase</title>
+<style>
+  :root { color-scheme: dark; font-family: system-ui, sans-serif; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #101522; color: #f8fafc; }
+  #pizarra { --acento: #a9f0c8; --panel: #192b2a; width: min(100%, 1600px); min-height: min(100dvh, 56.25vw); margin: auto; padding: clamp(16px, 3vw, 46px); display: flex; flex-direction: column; gap: 24px; }
+  header, footer, .fila { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+  header { justify-content: space-between; }
+  footer { margin-top: auto; padding-top: 12px; border-top: 1px solid #64748b; }
+  h1, h2, h3, p { margin: 0; }
+  h1 { font-size: clamp(25px, 3vw, 42px); }
+  h2 { font-size: clamp(28px, 4.8vw, 76px); line-height: 1.15; }
+  h3 { font-size: clamp(23px, 2.8vw, 38px); }
+  p { line-height: 1.5; }
+  .panel { background: var(--panel); border: 1px solid #73849a; border-radius: 24px; padding: clamp(18px, 3vw, 46px); }
+  .flujo { display: grid; gap: clamp(15px, 2vw, 28px); }
+  .acento { color: var(--acento); }
+  .hueco { color: var(--acento); display: inline-block; animation: pulso 2s ease-in-out infinite alternate; }
+  button, input, select, textarea { font: inherit; color: inherit; border: 1px solid #8b9bb2; border-radius: 10px; background: #202b3e; padding: 10px 15px; min-height: 46px; }
+  button { cursor: pointer; font-weight: 700; }
+  button:hover:not(:disabled) { box-shadow: inset 0 0 0 2px currentColor; }
+  button:disabled { opacity: .55; cursor: default; }
+  .primario { background: var(--acento, #a9f0c8); color: #101522; border-color: transparent; font-size: clamp(18px, 2vw, 26px); }
+  :focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+  #respuesta { flex: 1 1 230px; min-width: 0; font-size: clamp(20px, 2.6vw, 36px); }
+  #conteo, #avance { font-weight: 750; font-size: clamp(17px, 2vw, 25px); }
+  .fichas { display: flex; flex-wrap: wrap; gap: 10px; }
+  .ficha { display: inline-flex; align-items: center; gap: 8px; background: #202b3e; border: 1px solid #8b9bb2; border-radius: 12px; padding: 3px 3px 3px 12px; font-size: clamp(18px, 2vw, 27px); overflow-wrap: anywhere; }
+  .ficha button { padding: 2px 13px; }
+  .nueva, .tarjeta { animation: aparecer .35s ease-out both; }
+  .barras { display: grid; gap: 12px; }
+  .barra { position: relative; isolation: isolate; overflow: hidden; padding: 11px 16px; border-radius: 12px; background: #101522; border: 1px solid #8090a5; }
+  .barra::before { content: ""; position: absolute; z-index: -1; inset: 0 auto 0 0; width: var(--ancho); background: var(--acento); opacity: .24; transform-origin: left; animation: crecer .65s ease-out both; }
+  .ganadora { border: 2px solid var(--acento); box-shadow: 0 0 18px color-mix(in srgb, var(--acento) 35%, transparent); }
+  .barra .fila { justify-content: space-between; font-size: clamp(18px, 2.3vw, 32px); overflow-wrap: anywhere; }
+  .tarjeta p, .resumen p { font-size: clamp(20px, 2.7vw, 38px); }
+  .resumen ol { margin: 0; padding-left: 1.5em; display: grid; gap: 12px; font-size: clamp(18px, 2vw, 29px); }
+  main, .editor-frase { min-width: 0; overflow-wrap: anywhere; }
+  dialog { width: min(92vw, 900px); max-height: 90dvh; color: inherit; background: #192536; border: 1px solid #a5b4c6; border-radius: 18px; padding: clamp(16px, 3vw, 30px); }
+  dialog::backdrop { background: #080e19d9; }
+  .editor-frase { display: grid; gap: 10px; padding: 14px; border: 1px solid #8090a5; border-radius: 12px; }
+  .editor-frase label { display: grid; gap: 4px; }
+  textarea { resize: vertical; width: 100%; }
+  #error { color: #ffbdba; }
+  #error:empty { display: none; }
+  @keyframes aparecer { from { opacity: 0; transform: translateY(-9px); } }
+  @keyframes crecer { from { transform: scaleX(0); } }
+  @keyframes pulso { from { opacity: .65; } }
+  @media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; } }
+</style>
+</head>
+<body>
+<div id="pizarra">
+  <header>
+    <h1>Completa la frase</h1>
+    <div class="fila">
+      <button id="editar" type="button">✎ Editar frases</button>
+      <button id="sonido" type="button" aria-pressed="false">Silenciar sonidos</button>
+      <button id="completa" type="button">Pantalla completa</button>
+    </div>
+  </header>
+  <div class="fila">
+    <p id="avance" class="acento"></p>
+    <p id="conteo" aria-live="polite"></p>
+  </div>
+  <main id="contenido"></main>
+  <footer aria-label="Controles de la sesión">
+    <button id="anterior" type="button">← Frase anterior</button>
+      <button id="reiniciar" type="button" aria-keyshortcuts="R">Reiniciar frase</button>
+    <button id="txt" type="button">Descargar TXT</button>
+    <button id="csv" type="button">Descargar CSV</button>
+  </footer>
+</div>
+<dialog id="editor" aria-labelledby="titulo-editor">
+  <div class="flujo">
+    <h2 id="titulo-editor">Editar frases</h2>
+    <p>Marca el espacio en blanco con <code>______</code>. La nota es una pista opcional en esta lista.</p>
+    <div id="lista-editor" class="flujo"></div>
+    <p id="error" role="alert"></p>
+    <div class="fila">
+      <button id="agregar-frase" type="button">Agregar frase</button>
+      <button id="restaurar" type="button">Restaurar frases originales</button>
+      <button id="exportar" type="button">Exportar JSON</button>
+      <button id="importar" type="button">Importar JSON</button>
+      <input id="archivo" type="file" accept=".json,application/json" hidden>
+    </div>
+    <div class="fila">
+      <button id="guardar" class="primario" type="button">Guardar frases</button>
+      <button id="cancelar" type="button">Cancelar</button>
+    </div>
+  </div>
+</dialog>
+<script>
+'use strict';
+// Frases originales en orden de dificultad.
+const FRASES = [
+  { texto: 'Buenos días, ¿cómo ______?', nivel: 'Fácil', nota: '' },
+  { texto: 'En Pasto, por la mañana me tomo un café con ______.', nivel: 'Fácil', nota: '' },
+  { texto: 'Cuando llueve mucho, es mejor llevar un ______.', nivel: 'Media', nota: '' },
+  { texto: 'Para que mi proyecto salga bien, lo primero que debo hacer es ______.', nivel: 'Difícil', nota: '' }
+];
+const DESCUBRIMIENTO = [
+  '¿Cómo supieron qué palabra venía?',
+  '¿Por qué muchos escribieron la misma palabra?',
+  '¿Qué pasaría si hubiera leído muchísimos más textos?',
+  'Un modelo de lenguaje (LLM) hace lo mismo que ustedes: ha leído millones de textos y adivina la palabra más probable que sigue. Eso es lo que hace un chatbot, palabra tras palabra.'
+];
+const PALETAS = [
+  ['#a9f0c8', '#192b2a'], ['#ffd890', '#35281d'],
+  ['#a9e1ff', '#172b40'], ['#efbcff', '#312244']
+];
+const CLAVE = 'completa-la-frase-v1';
+const $ = id => document.getElementById(id);
+const copiar = lista => lista.map(frase => ({ ...frase }));
+const porcentaje = valor => new Intl.NumberFormat('es-CO', { maximumFractionDigits: 1 }).format(valor) + ' %';
+let frases = cargarFrases();
+let sesiones = frases.map(() => []);
+let indice = 0;
+let pantalla = 'frase';
+let tarjeta = 0;
+let borrador = [];
+let silencio = false;
+let audio;
+let idRespuesta = 0;
+
+function validarFrases(lista) {
+  if (!Array.isArray(lista) || !lista.length) throw new Error('Agrega al menos una frase.');
+  return lista.map((frase, i) => {
+    if (typeof frase?.texto !== 'string' || !frase.texto.includes('______')) {
+      throw new Error('Marca el espacio con ______ en la frase ' + (i + 1) + '.');
+    }
+    return {
+      texto: frase.texto.trim(),
+      nivel: String(frase.nivel ?? '').trim(),
+      nota: String(frase.nota ?? '').trim()
+    };
+  });
+}
+
+function cargarFrases() {
+  try {
+    const guardadas = localStorage.getItem(CLAVE);
+    if (guardadas) return validarFrases(JSON.parse(guardadas));
+  } catch (error) {
+    console.warn('No se pudieron recuperar las frases guardadas.', error);
+  }
+  return copiar(FRASES);
+}
+
+function elemento(tipo, texto, clase) {
+  const nodo = document.createElement(tipo);
+  if (texto) nodo.textContent = texto;
+  if (clase) nodo.className = clase;
+  return nodo;
+}
+
+function boton(texto, accion, clase) {
+  const nodo = elemento('button', texto, clase);
+  nodo.type = 'button';
+  nodo.addEventListener('click', accion);
+  return nodo;
+}
+
+function normalizar(texto) {
+  // Conserva la ñ y une variantes de acentos, mayúsculas y espacios.
+  return texto.toLocaleLowerCase('es').normalize('NFD')
+    .replace(/n\u0303/g, 'ñ').replace(/\p{M}/gu, '').trim().replace(/\s+/g, ' ');
+}
+
+function clasificar(respuestas) {
+  const grupos = new Map();
+  for (const { texto } of respuestas) {
+    const clave = normalizar(texto);
+    if (!grupos.has(clave)) grupos.set(clave, { palabra: texto.toLocaleLowerCase('es'), cantidad: 0 });
+    grupos.get(clave).cantidad++;
+  }
+  return [...grupos.values()].sort((a, b) => b.cantidad - a.cantidad)
+    .map(grupo => ({ ...grupo, porcentaje: 100 * grupo.cantidad / respuestas.length }));
+}
+
+function ganadoras(grupos) {
+  return grupos.filter(grupo => grupo.cantidad === grupos[0]?.cantidad);
+}
+
+function actualizarConteo() {
+  const total = sesiones[indice].length;
+  $('conteo').textContent = total + (total === 1 ? ' participante respondió' : ' participantes respondieron');
+}
+
+function tituloFrase() {
+  const titulo = elemento('h2');
+  frases[indice].texto.split('______').forEach((parte, i) => {
+    if (i) {
+      const hueco = elemento('span', '______', 'hueco');
+      hueco.setAttribute('aria-label', 'espacio en blanco');
+      titulo.append(hueco);
+    }
+    titulo.append(document.createTextNode(parte));
+  });
+  return titulo;
+}
+
+function renderizar() {
+  const [acento, panel] = PALETAS[indice % PALETAS.length];
+  $('pizarra').style.setProperty('--acento', acento);
+  $('pizarra').style.setProperty('--panel', panel);
+  const resumen = pantalla === 'resumen';
+  $('avance').textContent = resumen ? 'Sesión terminada' : 'Frase ' + (indice + 1) + ' de ' + frases.length;
+  $('conteo').hidden = resumen;
+  $('anterior').disabled = !resumen && indice === 0;
+  $('reiniciar').disabled = resumen;
+  actualizarConteo();
+  const vista = elemento('section', '', 'panel flujo');
+  $('contenido').replaceChildren(vista);
+  if (pantalla === 'frase') {
+    mostrarFrase(vista);
+    return;
+  }
+  if (pantalla === 'resultados') mostrarResultados(vista);
+  if (pantalla === 'descubrimiento') mostrarTarjeta(vista);
+  if (resumen) mostrarResumen(vista);
+  const titulo = vista.querySelector('h2');
+  titulo.tabIndex = -1;
+  titulo.focus();
+}
+
+function mostrarFrase(vista) {
+  const formulario = elemento('form', '', 'fila');
+  const entrada = elemento('input');
+  entrada.id = 'respuesta';
+  entrada.placeholder = 'Escribe una respuesta';
+  entrada.setAttribute('aria-label', 'Respuesta del participante');
+  entrada.autocomplete = 'off';
+  const agregar = elemento('button', 'Agregar', 'primario');
+  agregar.type = 'submit';
+  formulario.append(entrada, agregar);
+  const fichas = elemento('div', '', 'fichas');
+  fichas.id = 'fichas';
+  const acciones = elemento('div', '', 'fila');
+  const deshacer = boton('Deshacer última', () => {
+    sesiones[indice].pop();
+    actualizarFichas();
+    entrada.focus();
+  });
+  deshacer.id = 'deshacer';
+  const revelar = boton('Ver qué palabra ganó', revelarResultados, 'primario');
+  revelar.id = 'revelar';
+  acciones.append(deshacer, revelar);
+  vista.append(tituloFrase(), formulario, fichas, acciones);
+  formulario.addEventListener('submit', evento => {
+    evento.preventDefault();
+    const texto = entrada.value.trim().replace(/\s+/g, ' ');
+    if (!normalizar(texto)) return;
+    const respuesta = { id: ++idRespuesta, texto };
+    sesiones[indice].push(respuesta);
+    entrada.value = '';
+    actualizarFichas(respuesta.id);
+    tocar();
+    entrada.focus();
+  });
+  actualizarFichas();
+  entrada.focus();
+}
+
+function actualizarFichas(nueva) {
+  const fichas = $('fichas');
+  // Al agregar, conserva las fichas existentes para animar solo la nueva.
+  if (!nueva) fichas.replaceChildren();
+  for (const respuesta of sesiones[indice]) {
+    if (nueva && respuesta.id !== nueva) continue;
+    const ficha = elemento('div', '', nueva ? 'ficha nueva' : 'ficha');
+    const borrar = boton('×', () => {
+      sesiones[indice] = sesiones[indice].filter(item => item.id !== respuesta.id);
+      actualizarFichas();
+      $('respuesta').focus();
+    });
+    borrar.setAttribute('aria-label', 'Borrar respuesta ' + respuesta.texto);
+    ficha.append(elemento('span', respuesta.texto), borrar);
+    fichas.append(ficha);
+  }
+  const vacio = sesiones[indice].length === 0;
+  $('deshacer').disabled = vacio;
+  $('revelar').disabled = vacio;
+  actualizarConteo();
+}
+
+function revelarResultados() {
+  if (pantalla !== 'frase' || !sesiones[indice].length) return;
+  pantalla = 'resultados';
+  tocar(true);
+  renderizar();
+}
+
+function mostrarResultados(vista) {
+  const grupos = clasificar(sesiones[indice]);
+  const mejores = ganadoras(grupos);
+  vista.append(elemento('h2', mejores.length > 1 ? 'Empate: las palabras más probables' : 'La palabra más probable'));
+  vista.append(elemento('h3', mejores.map(grupo => grupo.palabra).join(' · '), 'acento'));
+  const barras = elemento('div', '', 'barras');
+  for (const grupo of grupos) {
+    const barra = elemento('div', '', mejores.includes(grupo) ? 'barra ganadora' : 'barra');
+    barra.style.setProperty('--ancho', grupo.porcentaje + '%');
+    const fila = elemento('div', '', 'fila');
+    fila.append(elemento('strong', grupo.palabra), elemento('span',
+      grupo.cantidad + (grupo.cantidad === 1 ? ' persona' : ' personas') + ' · ' + porcentaje(grupo.porcentaje)));
+    barra.append(fila);
+    barras.append(barra);
+  }
+  vista.append(barras, boton('Siguiente', () => {
+    pantalla = 'descubrimiento';
+    tarjeta = 0;
+    renderizar();
+  }, 'primario'));
+}
+
+function mostrarTarjeta(vista) {
+  const ultima = tarjeta === DESCUBRIMIENTO.length - 1;
+  const cuerpo = elemento('div', '', 'tarjeta flujo');
+  cuerpo.append(elemento('h2', ultima ? 'Así funciona un modelo de lenguaje' : DESCUBRIMIENTO[tarjeta]));
+  if (ultima) cuerpo.append(elemento('p', DESCUBRIMIENTO[tarjeta]));
+  vista.append(cuerpo, boton(ultima ? (indice === frases.length - 1 ? 'Ver resumen' : 'Siguiente frase') : 'Siguiente', () => {
+    if (ultima) navegar(1);
+    else {
+      tarjeta++;
+      renderizar();
+    }
+  }, 'primario'));
+}
+
+function mostrarResumen(vista) {
+  vista.classList.add('resumen');
+  const lista = elemento('ol');
+  frases.forEach((frase, i) => {
+    const mejores = ganadoras(clasificar(sesiones[i]));
+    const resultado = mejores.length
+      ? mejores.map(grupo => grupo.palabra + ' (' + porcentaje(grupo.porcentaje) + ')').join(' · ')
+      : 'Sin respuestas';
+    const item = elemento('li');
+    item.append(elemento('strong', frase.texto), document.createElement('br'), document.createTextNode(resultado));
+    lista.append(item);
+  });
+  vista.append(elemento('h2', 'Resumen de la sesión'), lista, elemento('p',
+    'Con frases fáciles, casi todos coincidieron. Con frases difíciles, hubo más variedad. Un LLM también tiene más dudas cuando hay muchas opciones posibles.'));
+}
+
+function navegar(paso) {
+  if (pantalla === 'resumen') {
+    if (paso < 0) pantalla = 'frase';
+    else return;
+  } else if (indice + paso >= frases.length) {
+    pantalla = 'resumen';
+  } else if (indice + paso >= 0) {
+    indice += paso;
+    pantalla = 'frase';
+  } else return;
+  renderizar();
+}
+
+function reiniciar() {
+  if (pantalla === 'resumen') return;
+  sesiones[indice] = [];
+  pantalla = 'frase';
+  renderizar();
+}
+
+function tocar(celebrar = false) {
+  if (silencio) return;
+  const Contexto = window.AudioContext || window.webkitAudioContext;
+  if (!Contexto) return;
+  try {
+    audio ??= new Contexto();
+    if (audio.state === 'suspended') audio.resume().catch(() => {});
+    const notas = celebrar ? [523.25, 659.25, 783.99, 1046.5] : [587.33];
+    notas.forEach((frecuencia, i) => {
+      const inicio = audio.currentTime + i * .105;
+      const tono = audio.createOscillator();
+      const volumen = audio.createGain();
+      tono.frequency.value = frecuencia;
+      volumen.gain.setValueAtTime(.09, inicio);
+      volumen.gain.exponentialRampToValueAtTime(.001, inicio + .13);
+      tono.connect(volumen).connect(audio.destination);
+      tono.start(inicio);
+      tono.stop(inicio + .14);
+    });
+  } catch (error) {
+    console.warn('El sonido no está disponible.', error);
+  }
+}
+
+function descargar(nombre, tipo, datos) {
+  const url = URL.createObjectURL(new Blob([datos], { type: tipo }));
+  const enlace = elemento('a');
+  enlace.href = url;
+  enlace.download = nombre;
+  document.body.append(enlace);
+  enlace.click();
+  enlace.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function descargarResultados(formato) {
+  const filas = [['Frase', 'Palabra', 'Cantidad', 'Porcentaje']];
+  frases.forEach((frase, i) => {
+    const grupos = clasificar(sesiones[i]);
+    if (!grupos.length) filas.push([frase.texto, '', 0, 0]);
+    for (const grupo of grupos) {
+      filas.push([frase.texto, grupo.palabra, grupo.cantidad, Number(grupo.porcentaje.toFixed(2))]);
+    }
+  });
+  if (formato === 'csv') {
+    // Protege los textos ingresados al abrir el CSV en una hoja de cálculo.
+    const celda = valor => {
+      let texto = String(valor);
+      if (typeof valor === 'string' && /^[\s]*[=+@-]/.test(texto)) texto = "'" + texto;
+      return '"' + texto.replaceAll('"', '""') + '"';
+    };
+    descargar('resultados.csv', 'text/csv;charset=utf-8', '\uFEFF' + filas.map(fila => fila.map(celda).join(',')).join('\r\n'));
+  } else {
+    descargar('resultados.txt', 'text/plain;charset=utf-8',
+      filas.map((fila, i) => fila.map((valor, j) => i && j === 3 ? porcentaje(valor) : valor).join('\t')).join('\r\n'));
+  }
+}
+
+function mostrarEditor() {
+  $('error').textContent = '';
+  $('lista-editor').replaceChildren();
+  borrador.forEach((frase, i) => {
+    const bloque = elemento('div', '', 'editor-frase');
+    bloque.append(elemento('strong', 'Frase ' + (i + 1)));
+    for (const [campo, nombre] of [['texto', 'Texto'], ['nivel', 'Dificultad'], ['nota', 'Nota para el profesor']]) {
+      const etiqueta = elemento('label', nombre);
+      const entrada = elemento(campo === 'texto' ? 'textarea' : 'input');
+      entrada.value = frase[campo];
+      entrada.addEventListener('input', () => { frase[campo] = entrada.value; });
+      etiqueta.append(entrada);
+      bloque.append(etiqueta);
+    }
+    const acciones = elemento('div', '', 'fila');
+    for (const [paso, nombre] of [[-1, 'Subir'], [1, 'Bajar']]) {
+      const mover = boton(nombre, () => {
+        const destino = i + paso;
+        [borrador[i], borrador[destino]] = [borrador[destino], borrador[i]];
+        mostrarEditor();
+        const botones = $('lista-editor').children[destino].querySelectorAll('button');
+        const accion = botones[paso < 0 ? 0 : 1];
+        (accion.disabled ? botones[paso < 0 ? 1 : 0] : accion).focus();
+      });
+      mover.disabled = i + paso < 0 || i + paso >= borrador.length;
+      mover.setAttribute('aria-label', nombre + ' frase ' + (i + 1));
+      acciones.append(mover);
+    }
+    const borrar = boton('Borrar', () => {
+      borrador.splice(i, 1);
+      mostrarEditor();
+      const bloqueSiguiente = $('lista-editor').children[Math.min(i, borrador.length - 1)];
+      (bloqueSiguiente?.querySelector('textarea') ?? $('agregar-frase')).focus();
+    });
+    borrar.setAttribute('aria-label', 'Borrar frase ' + (i + 1));
+    acciones.append(borrar);
+    bloque.append(acciones);
+    $('lista-editor').append(bloque);
+  });
+}
+
+function guardarFrases() {
+  let nuevas;
+  try {
+    nuevas = validarFrases(borrador);
+  } catch (error) {
+    $('error').textContent = error.message;
+    return;
+  }
+  try {
+    localStorage.setItem(CLAVE, JSON.stringify(nuevas));
+  } catch {
+    $('error').textContent = 'El navegador no permite guardar en este archivo. Exporta las frases a JSON para conservarlas.';
+    return;
+  }
+  // Conserva los votos de las frases cuyo texto se mantiene.
+  const disponibles = new Set(frases.map((_, i) => i));
+  const origenes = nuevas.map((frase, i) => {
+    const origen = borrador[i].origen;
+    const coincide = disponibles.has(origen) && frases[origen].texto === frase.texto;
+    const previo = coincide ? origen : [...disponibles].find(j => frases[j].texto === frase.texto);
+    disponibles.delete(previo);
+    return previo;
+  });
+  sesiones = origenes.map(origen => sesiones[origen] ?? []);
+  const posicion = origenes.indexOf(indice);
+  frases = nuevas;
+  indice = posicion < 0 ? Math.min(indice, frases.length - 1) : posicion;
+  pantalla = 'frase';
+  $('editor').close();
+  renderizar();
+}
+
+async function pantallaCompleta() {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else await document.documentElement.requestFullscreen();
+  } catch {
+    $('completa').textContent = 'Pantalla completa no disponible';
+  }
+}
+
+$('editar').onclick = () => {
+  borrador = frases.map((frase, origen) => ({ ...frase, origen }));
+  mostrarEditor();
+  $('editor').showModal();
+};
+$('cancelar').onclick = () => $('editor').close();
+$('guardar').onclick = guardarFrases;
+$('agregar-frase').onclick = () => {
+  borrador.push({ texto: '______', nivel: '', nota: '' });
+  mostrarEditor();
+  $('lista-editor').lastElementChild.querySelector('textarea').focus();
+};
+$('restaurar').onclick = () => {
+  borrador = copiar(FRASES);
+  mostrarEditor();
+  $('lista-editor').querySelector('textarea').focus();
+};
+$('exportar').onclick = () => {
+  try {
+    const datos = validarFrases(borrador);
+    descargar('frases.json', 'application/json;charset=utf-8', JSON.stringify(datos, null, 2));
+    $('error').textContent = '';
+  } catch (error) {
+    $('error').textContent = error.message;
+  }
+};
+$('importar').onclick = () => $('archivo').click();
+$('archivo').onchange = async () => {
+  const archivo = $('archivo').files[0];
+  $('archivo').value = '';
+  if (!archivo) return;
+  try {
+    borrador = validarFrases(JSON.parse(await archivo.text()));
+    mostrarEditor();
+    $('guardar').focus();
+  } catch (error) {
+    $('error').textContent = error instanceof SyntaxError ? 'El archivo no contiene un JSON válido.' : error.message;
+  }
+};
+$('sonido').onclick = () => {
+  silencio = !silencio;
+  $('sonido').setAttribute('aria-pressed', String(silencio));
+  $('sonido').textContent = silencio ? 'Activar sonidos' : 'Silenciar sonidos';
+};
+$('completa').onclick = pantallaCompleta;
+document.addEventListener('fullscreenchange', () => {
+  $('completa').textContent = document.fullscreenElement ? 'Salir de pantalla completa' : 'Pantalla completa';
+});
+$('anterior').onclick = () => navegar(-1);
+$('reiniciar').onclick = reiniciar;
+$('txt').onclick = () => descargarResultados('txt');
+$('csv').onclick = () => descargarResultados('csv');
+document.addEventListener('keydown', evento => {
+  if ($('editor').open || evento.isComposing || evento.ctrlKey || evento.altKey || evento.metaKey || evento.repeat) return;
+  const campo = evento.target.closest('input, textarea, select, [contenteditable]');
+  if (evento.key === ' ' && pantalla === 'frase' && (evento.target === $('respuesta') && !$('respuesta').value || !campo && !evento.target.closest('button, a'))) {
+    evento.preventDefault();
+    revelarResultados();
+    return;
+  }
+  if (campo) return;
+  const acciones = { ArrowLeft: () => navegar(-1), ArrowRight: () => navegar(1), f: pantallaCompleta, r: reiniciar };
+  const accion = Object.hasOwn(acciones, evento.key) ? acciones[evento.key] : acciones[evento.key.toLowerCase()];
+  if (typeof accion === 'function') {
+    evento.preventDefault();
+    accion();
+  }
+});
+renderizar();
+</script>
+</body>
+</html>
